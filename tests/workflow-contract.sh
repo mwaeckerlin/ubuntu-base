@@ -76,6 +76,14 @@ else
     _fail "master_tags_unchanged" "a rule of branch-tags matches master and changes its tags"
 fi
 
+# the release branches keep their own ONBUILD contract, so the script that
+# resets branches to master names neither of them
+if grep -E '^for ' create-branches.sh | grep -qwE 'jammy|noble'; then
+    _fail "create_branches_leaves_jammy_and_noble" "create-branches.sh resets jammy or noble to master"
+else
+    _pass "create_branches_leaves_jammy_and_noble"
+fi
+
 echo ""
 echo "==> Workflow contract results: ${PASS} passed, ${FAIL} failed"
 if [[ ${FAIL} -gt 0 ]]; then

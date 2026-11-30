@@ -20,13 +20,26 @@ cleanup() {
 trap cleanup EXIT
 
 echo "==> Building child image through the ONBUILD hooks..."
-if ! docker compose -f "$COMPOSE" build child; then
+# without the cache, so every ONBUILD step runs and its output can be read
+BUILD=$(docker compose -f "$COMPOSE" --progress=plain build --no-cache child 2>&1)
+RC=$?
+echo "${BUILD}"
+if [[ ${RC} -ne 0 ]]; then
     _fail "child_builds" "ONBUILD chain failed — see build output above"
     echo ""
     echo "==> E2E results: ${PASS} passed, ${FAIL} failed"
     exit 1
 fi
 _pass "child_builds"
+
+# the dist-upgrade of the child installs nothing the base removed, so none of
+# its steps warns (update-alternatives warned for util-linux brought back)
+WARNINGS=$(echo "${BUILD}" | grep -E -e '[Ww]arning:' -e '^#[0-9]+ [0-9.]+ W: ')
+if [[ -z "${WARNINGS}" ]]; then
+    _pass "child_builds_without_warnings"
+else
+    _fail "child_builds_without_warnings" "${WARNINGS}"
+fi
 
 if docker compose -f "$COMPOSE" run --rm child curl --version > /dev/null 2>&1; then
     _pass "packages_installed"

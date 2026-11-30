@@ -1,5 +1,11 @@
 # Changelog
 
+- 2026-11-30 **1.0.5**
+    - The architecture of the image and of its ONBUILD contract is documented, with diagrams
+    - Image build no longer emits warnings (modernized instruction format), and a test checks the Dockerfile for build warnings
+    - No step of the build warns any more, and neither does the build of a derived image: the language is set only once its locale exists, the repository helpers and the systemd, dbus, polkit and python they pulled in are no longer installed (the Ubuntu image already enables all four components), and the Essential packages util-linux and sysvinit-utils stay, because every derived image installed them again anyway
+    - `create-branches.sh` no longer resets `jammy` and `noble` to `master`; it regenerates only the branch `latest`, so the release branches keep their own Dockerfile and ONBUILD contract
+
 - 2026-10-31 **1.0.4**
     - The images for Ubuntu 22.04 and 24.04, `ubuntu-base:jammy` and `ubuntu-base:noble`, are checked every hour as well and rebuilt when their Ubuntu parent changed or they are a week old, so the security fixes of both releases reach them
 
