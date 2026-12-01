@@ -1,3 +1,6 @@
+- 2026-12-01 **1.0.7**
+    - A push cancels the running pipeline of an earlier commit of the same branch
+
 - 2026-12-01 **1.0.6**
     - Documentation groups sandbox image usage, build hooks, configuration and release compatibility by the reader's task
 
