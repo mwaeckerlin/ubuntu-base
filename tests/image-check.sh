@@ -22,7 +22,9 @@ COMPOSE=(docker compose -f tests/e2e/docker-compose.yml)
 IMAGES=("${E2E_BASE_IMAGE}")
 finish() {
     local status=$?
-    trap - EXIT INT TERM
+    # the cleanup holds the lock: a second INT or TERM must not end it, so both are ignored until it is done
+    trap '' INT TERM
+    trap - EXIT
     if ! stack_image_rm "${IMAGES[@]}"; then
         echo "the images of this check could not be removed" >&2
         [[ ${status} -eq 0 ]] && status=1

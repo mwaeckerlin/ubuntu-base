@@ -1,3 +1,7 @@
+- 2026-12-01 **1.0.10**
+    - Image-check cleanup now finishes despite a second interruption, retaining its original status and checkout lock until removal completes.
+    - A failed child-user check now fails even when it prints the expected user name. The test register describes the measured configuration marker, exact private image references, retained lock during cleanup and INT interruption checks.
+
 - 2026-12-01 **1.0.9**
     - Interrupted image checks wait for their active command and clean up their private tags before releasing the checkout lock. Cleanup errors remain visible and the interruption status is retained.
     - Test cleanup also verifies ownership of idle volumes and networks. Resources without matching ownership are retained and make the test run fail.

@@ -8,7 +8,7 @@ The suite builds a child image through the real ONBUILD chain and runs it.
 
 - **F2** `tests/run-e2e.sh` › child_builds_without_warnings — the ONBUILD steps of a child built without the cache print no warning; its dist-upgrade installs nothing the base removed.
 - **F2** `tests/run-e2e.sh` › child_builds, packages_installed — a child image builds through the ONBUILD hooks and its `PACKAGES` (curl) are installed.
-- **F2** `tests/run-e2e.sh` › configuration_commands_ran — the `CONFIGURATION_COMMANDS` really ran as root during the child build.
+- **F2** `tests/run-e2e.sh` › configuration_commands_ran: the child contains `/etc/e2e-config-marker`, created by its configured build command.
 - **F3** `tests/run-e2e.sh` › child_runs_unprivileged — the child image runs as `somebody`, not root.
 
 ## Image contract
@@ -33,6 +33,10 @@ These contracts check the test tools with synthetic Docker results; they do not 
 - `tests/stack-ownership.sh` checks that failed initial cleanup stops startup, successful cleanup preserves a successful result, failed final cleanup makes a successful run fail, and an existing failure keeps its exit status. Image lookup failure is distinct from a successful empty listing; cleanup removes only the test image tags it owns.
 - `tests/image-check.sh` builds the private images passed to the image or configuration contract. The E2E runner builds its own stack images. The ownership suite checks the build/contract identity, the lock shared with the runner, successful empty image listings and failed image removal.
 - `tests/stack-ownership.sh` interrupts the actual image-check wrapper during its build and contract. It requires exit status 143 and checked cleanup, including failed image listing or removal. The lock remains held until the foreground command and cleanup end. A copy without the cleanup trap demonstrates that the trap causes tag removal.
+- `contract_gets_exactly_the_images_the_build_made` checks the private build reference received by the contract. `lock_stays_held_while_the_cleanup_removes_the_tag_and_is_free_after` checks admission during delayed cleanup and after exit. `cleanup_removes_only_the_tags_of_this_wrapper_and_leaves_a_foreign_tag` checks the selected removal references. `interrupt_during_the_{build,contract}_ends_with_130_and_removes_the_tags` exercises INT alongside the TERM cases `signal_during_the_{build,contract}_removes_the_tags_and_keeps_143_with_failing_{none,rm,ls}`. `mutant_wrapper_without_the_exit_trap_leaves_the_tags_behind` removes the trap in a temporary copy.
+- `whoami_run_that_succeeds_with_somebody_passes_the_check`, `whoami_run_that_prints_somebody_and_fails_fails_the_check` and `whoami_run_that_succeeds_with_another_user_fails_the_check` exercise the actual E2E user observation with successful, failed and wrong-user responses.
 - `tests/unprivileged-contract.sh`, run by `npm run test:unprivileged`, checks helper Dockerfiles and configured Compose user values. The ownership fixtures cover missing users, later root declarations and explicit root overrides, plus valid unprivileged controls. The ONBUILD child still executes its build configuration as root and runs as the unprivileged product user.
+
+- Cleanup ignores subsequent INT and TERM signals until removal finishes. `second_term_during_the_removal_does_not_end_the_wrapper_and_the_lock_stays_held` observes a second TERM during active removal, the held checkout lock, completed removal and later lock release with exit `143`. `mutant_that_resets_int_and_term_before_the_cleanup_is_ended_by_the_second_signal` restores default signal actions in a temporary copy and demonstrates early termination.
 
 Run the full regression with `npm test`; individual groups have their own package.json scripts.

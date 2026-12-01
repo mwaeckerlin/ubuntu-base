@@ -67,8 +67,12 @@ else
     _fail "configuration_commands_ran" "CONFIGURATION_COMMANDS marker missing"
 fi
 
+# the observation must succeed first: a failed run of whoami is red, whatever it printed
 WHO=$("${COMPOSE[@]}" run --rm child whoami 2>&1)
-if [[ "${WHO}" == *"somebody"* ]]; then
+WHO_STATUS=$?
+if [[ ${WHO_STATUS} -ne 0 ]]; then
+    _fail "child_runs_unprivileged" "the run of whoami ended with status ${WHO_STATUS}: '${WHO}'"
+elif [[ "${WHO}" == *"somebody"* ]]; then
     _pass "child_runs_unprivileged"
 else
     _fail "child_runs_unprivileged" "child runs as '${WHO}', not somebody"
