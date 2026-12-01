@@ -1,14 +1,14 @@
-# Basic Ubuntu Docker Image
+# Ubuntu sandbox runtime
 
-Use as base for containers where a simple Alpine is not enough and you need an Ubuntu, e.g. sandboxes you access through SSH.
+**Provide an Ubuntu userland for interactive containers.**
 
-Setup is similar to [mwaeckerlin/very-base](https://github.com/mwaeckerlin/very-base).
+`mwaeckerlin/ubuntu-base` is a runtime base for containers that need a shell, `apt` and the Ubuntu tools, such as SSH sandboxes. Its build hooks install packages and run configuration commands before switching a child image to the unprivileged user `somebody`.
 
-All features are listed in [FEATURES.md](FEATURES.md), all tests in [TESTS.md](TESTS.md), the architecture in [ARCHITECTURE.md](ARCHITECTURE.md).
+Its configuration helpers follow the pattern of [mwaeckerlin/very-base](https://github.com/mwaeckerlin/very-base).
 
-## Runtime Base for Sandboxes
+## Image authors
 
-This is a **runtime base image** that is **deployed** — use it as the base of a container that runs in production (typically an interactive SSH sandbox, e.g. [mwaeckerlin/hermes] and [mwaeckerlin/openclaw]). Unlike the headless scratch-based runtime images ([mwaeckerlin/nodejs], [mwaeckerlin/php-fpm], [mwaeckerlin/nginx]), it **deliberately ships a full shell, `apt` and a complete Ubuntu userland**, because an interactive sandbox needs them — the opposite trade-off to the minimal-attack-surface runtime images. Keep it for exactly that use case; for lean network services prefer the scratch-based runtime images.
+Use this image for interactive environments such as [mwaeckerlin/hermes] and [mwaeckerlin/openclaw]. The shell, package manager and Ubuntu userland are part of that runtime contract. For a service that needs only its executable and libraries, the shell-free runtime bases [mwaeckerlin/nodejs], [mwaeckerlin/php-fpm] and [mwaeckerlin/nginx] limit the installed tools.
 
 Child images built on top switch to the non-root user automatically via the `ONBUILD USER ${RUN_USER}` hook (see below); the base image itself is root with a shell by design, so it can install packages and run an SSH daemon.
 
@@ -18,7 +18,7 @@ Child images built on top switch to the non-root user automatically via the `ONB
 [mwaeckerlin/php-fpm]: https://github.com/mwaeckerlin/php-fpm
 [mwaeckerlin/nginx]: https://github.com/mwaeckerlin/nginx
 
-## Features
+### Included tools
 
 - Ubuntu with all official repositories (main, restricted, universe, multiverse)
 - Non-root user `somebody` (group `somebody`) with home `/home/somebody`
@@ -27,7 +27,7 @@ Child images built on top switch to the non-root user automatically via the `ONB
 - Minimal footprint: unnecessary packages removed during build
 - ONBUILD support for child images
 
-## ONBUILD Behavior
+### Build hooks
 
 Child images automatically get:
 
@@ -36,13 +36,13 @@ Child images automatically get:
 3. `bash -c "${CONFIGURATION_COMMANDS}"` — run commands defined via `ARG CONFIGURATION_COMMANDS`
 4. `USER ${RUN_USER}` — switch to non-root user
 
-This means, your child is automatically not `root`, and all you need to do as `root` goes to `CONFIGURATION_COMMANDS`, respectively packages to install go to `PACKAGES`.
+List packages in `PACKAGES` and build commands that need root in `CONFIGURATION_COMMANDS`. The last hook switches subsequent child instructions to `somebody`.
 
-### Security trade-off
+#### Build privileges
 
 `PACKAGES` and `CONFIGURATION_COMMANDS` are executed as shell during the child **build** (`$PKG_INSTALL ${PACKAGES}`, `bash -c "${CONFIGURATION_COMMANDS}"`). They are build-time, image-author-controlled inputs — treat them like source code: a typo becomes a build failure, and anything you put there runs with build privileges. Do not feed untrusted values into these args.
 
-## Usage
+### Child image
 
 ```dockerfile
 ARG PACKAGES="nginx curl"
@@ -52,7 +52,7 @@ FROM mwaeckerlin/ubuntu-base
 
 The `PACKAGES` and `CONFIGURATION_COMMANDS` args must be declared **before** `FROM`.
 
-## Environment Variables
+### Environment variables
 
 | Variable | Default | Description |
 |---|---|---|
@@ -65,16 +65,7 @@ The `PACKAGES` and `CONFIGURATION_COMMANDS` args must be declared **before** `FR
 | `PKG_CLEANUP` | remove + clean | Full cleanup command (`bash -c "$PKG_CLEANUP"`) |
 | `ALLOW_USER` | `chown -R somebody:somebody` | Ownership fix helper |
 
-## Build and Test
-
-```bash
-npm run build       # docker compose build
-npm test            # docs, workflow, Dockerfile and config contract + ONBUILD e2e
-```
-
-`npm test` runs the docs contract (every feature in [FEATURES.md](FEATURES.md) has a test in [TESTS.md](TESTS.md), no skipped tests), the config contract (apt works, full repository set, runtime user, locale, lean apt defaults — plus negative checks that systemd and dbus are really gone) and an end to end test that builds a child image through the ONBUILD hooks and verifies packages, configuration commands and the unprivileged user. The workflow contract checks that the GitHub workflow builds every architecture and that its hourly run starts the release branches `jammy` and `noble`. The Dockerfile contract checks with `docker build --check` and with a build without the cache that the image builds without a warning, and the end to end test checks the same for the ONBUILD steps of the child.
-
-## Older Ubuntu Releases
+### Release compatibility
 
 | Tag | Branch | Content |
 | --- | --- | --- |
@@ -85,3 +76,14 @@ npm test            # docs, workflow, Dockerfile and config contract + ONBUILD e
 `jammy` and `noble` keep the older ONBUILD contract their users build on: the ONBUILD instructions add the `start.sh` of the derived image and make it its command, and the image runs as root unless the derived image sets `USER`. Each branch has its own Dockerfile, README, tests and version, and is never regenerated from `master`. GitHub starts scheduled runs on the default branch only, so the hourly run of `master` starts `.github/workflows/docker.yml` on both branches, which rebuilds an image when its Ubuntu parent changed or the image is a week old. Every tag is published for amd64 and arm64, also with the day of the build (`noble-20261031`).
 
 `create-branches.sh` regenerates the branch `latest` from `master`; it leaves `jammy` and `noble` alone, because a branch regenerated from `master` would carry the ONBUILD contract of `master`.
+
+## Development
+
+```bash
+npm run build       # docker compose build
+npm test            # docs, workflow, Dockerfile and config contract + ONBUILD e2e
+```
+
+`npm test` runs the docs contract (every feature in [FEATURES.md](FEATURES.md) has a test in [TESTS.md](TESTS.md), no skipped tests), the config contract (apt works, full repository set, runtime user, locale, lean apt defaults — plus negative checks that systemd and dbus are really gone) and an end to end test that builds a child image through the ONBUILD hooks and verifies packages, configuration commands and the unprivileged user. The workflow contract checks that the GitHub workflow builds every architecture and that its hourly run starts the release branches `jammy` and `noble`. The Dockerfile contract checks with `docker build --check` and with a build without the cache that the image builds without a warning, and the end to end test checks the same for the ONBUILD steps of the child.
+
+All features are listed in [FEATURES.md](FEATURES.md), all tests in [TESTS.md](TESTS.md), and the architecture in [ARCHITECTURE.md](ARCHITECTURE.md).

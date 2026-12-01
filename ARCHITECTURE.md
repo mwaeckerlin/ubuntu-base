@@ -7,7 +7,7 @@
 
 ### 1.1 Requirements Overview
 
-The author of a sandbox image, typically a container reached through SSH, needs the complete userland of the [base distribution](#base-distribution) with a shell and `apt`. He declares `ARG PACKAGES` and `ARG CONFIGURATION_COMMANDS` before `FROM mwaeckerlin/ubuntu-base` and writes nothing else for the base: the build of his image upgrades the packages, installs `PACKAGES`, runs `CONFIGURATION_COMMANDS` as root and switches to the unprivileged user `somebody`. The image is published for amd64 and arm64 on the [image registry](#image-registry). The features are listed in [FEATURES.md](FEATURES.md).
+A sandbox image author uses the [base distribution](#base-distribution) with a shell and `apt` for interactive work, commonly over SSH. The child declares `ARG PACKAGES` and `ARG CONFIGURATION_COMMANDS` before `FROM mwaeckerlin/ubuntu-base`. The inherited build instructions upgrade packages, install the requested tools, run configuration commands as root and switch to `somebody`. The image is published for amd64 and arm64 on the [image registry](#image-registry). [FEATURES.md](FEATURES.md) lists the supported behaviour.
 
 ### 1.2 Quality Goals
 
@@ -36,7 +36,7 @@ The author of a sandbox image, typically a container reached through SSH, needs 
 
 ### 3.1 Business Context
 
-Derived images name this image in `FROM` and rely on its ONBUILD instructions; the image knows nothing of them.
+Derived images select this base with `FROM` and rely on its ONBUILD instructions. Their application-specific configuration remains in their own repositories.
 
 ### 3.2 Technical Context
 
@@ -149,7 +149,7 @@ Each runner builds the image, runs `npm test` and pushes its architecture tag; t
 
 ### 8.1 Build-time Inputs as Code
 
-`PACKAGES` and `CONFIGURATION_COMMANDS` run as shell code with build privileges; they are inputs of the image author, never of a third party (README, section «Security trade-off»).
+`PACKAGES` and `CONFIGURATION_COMMANDS` run as shell code with build privileges. The image author controls these inputs and treats them as source code. The README's "Build privileges" section explains the trust requirement.
 
 ### 8.2 Language
 

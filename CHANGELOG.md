@@ -1,4 +1,5 @@
-# Changelog
+- 2026-12-01 **1.0.6**
+    - Documentation groups sandbox image usage, build hooks, configuration and release compatibility by the reader's task
 
 - 2026-11-30 **1.0.5**
     - The architecture of the image and of its ONBUILD contract is documented, with diagrams
