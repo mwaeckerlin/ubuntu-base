@@ -50,7 +50,8 @@ else
     fi
 
     UID_OUT=$(docker run --rm --pull=never --entrypoint /usr/bin/id "${IMAGE}" -u somebody 2>&1)
-    if [[ "${UID_OUT}" == "1000" ]]; then
+    UID_RC=$?
+    if [[ ${UID_RC} -eq 0 && "${UID_OUT}" == "1000" ]]; then
         _pass "${IMAGE}_runtime_user"
     else
         _fail "${IMAGE}_runtime_user" "user somebody missing or uid != 1000: '${UID_OUT}'"
@@ -63,14 +64,16 @@ else
     fi
 
     APTCONF=$(docker run --rm --pull=never --entrypoint /usr/bin/apt-config "${IMAGE}" dump 2>&1)
-    if echo "${APTCONF}" | grep -q 'APT::Get::Install-Recommends "false"'; then
+    APT_RC=$?
+    if [[ ${APT_RC} -eq 0 ]] && echo "${APTCONF}" | grep -q 'APT::Get::Install-Recommends "false"'; then
         _pass "${IMAGE}_no_recommends"
     else
         _fail "${IMAGE}_no_recommends" "apt still installs recommends"
     fi
 
     ENV_OUT=$(docker image inspect --format '{{.Config.Env}}' "${IMAGE}" 2>&1)
-    if echo "${ENV_OUT}" | grep -q 'PS1='; then
+    ENV_RC=$?
+    if [[ ${ENV_RC} -eq 0 ]] && echo "${ENV_OUT}" | grep -q 'PS1='; then
         _pass "${IMAGE}_prompt_env"
     else
         _fail "${IMAGE}_prompt_env" "PS1 prompt not preconfigured"

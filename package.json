@@ -1,14 +1,16 @@
 {
   "name": "@mwaeckerlin/ubuntu-base",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "scripts": {
     "build": "docker compose build",
     "build:doc": "plantuml -tsvg ARCHITECTURE.md",
-    "test": "npm run test:docs && npm run test:workflow && npm run test:dockerfile && npm run test:contract && npm run test:e2e",
+    "test": "npm run test:docs && npm run test:workflow && npm run test:dockerfile && npm run test:contract && npm run test:ownership && npm run test:unprivileged && npm run test:e2e",
     "test:docs": "bash tests/docs-contract.sh",
     "test:workflow": "bash tests/workflow-contract.sh",
     "test:dockerfile": "bash tests/dockerfile-contract.sh",
-    "test:contract": "npm run build && bash tests/config-contract.sh mwaeckerlin/ubuntu-base",
+    "test:contract": "npm run build && bash tests/image-check.sh",
+    "test:ownership": "bash tests/stack-ownership.sh",
+    "test:unprivileged": "bash tests/unprivileged-contract.sh",
     "test:e2e": "bash tests/run-e2e.sh",
     "deploy": "docker compose push"
   }

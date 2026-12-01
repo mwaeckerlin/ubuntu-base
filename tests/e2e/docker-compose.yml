@@ -1,7 +1,30 @@
-name: ubuntu-base-e2e
+# The project name and the image tags come from tests/run-e2e.sh (one per
+# checkout); the machine queue attributes the containers to the run that started
+# them, and the runner removes only a stack whose containers carry its owner.
+x-labels: &labels
+  claude.machine-run: ${PACTA_LOCK_HOLDER_MACHINE:-}
+  ubuntu-base.e2e-owner: ${E2E_OWNER:?run the stack through tests/run-e2e.sh}
 
 services:
+  # the image under test, built from this checkout under the tag of this
+  # checkout; the child below derives from exactly this build
+  base:
+    labels: *labels
+    image: ${E2E_BASE_IMAGE:?run the stack through tests/run-e2e.sh}
+    profiles: [build]
+    build:
+      context: ../..
+
   child:
-    image: mwaeckerlin/ubuntu-base-e2e-child
+    labels: *labels
+    image: mwaeckerlin/ubuntu-base-e2e-child:${E2E_OWNER:?run the stack through tests/run-e2e.sh}
     build:
       context: .
+      args:
+        BASE_IMAGE: ${E2E_BASE_IMAGE:?run the stack through tests/run-e2e.sh}
+
+# the default network carries the owner label, so the runner removes only what
+# this checkout created
+networks:
+  default:
+    labels: *labels

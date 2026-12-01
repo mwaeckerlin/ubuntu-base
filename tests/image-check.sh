@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Runs the image check against the image that this run builds for this
+# checkout, under a tag of its own, so another checkout that builds the product
+# tag in between cannot change what is checked. The production build of the npm
+# script before it stays as it is; the tags of this check are removed on every way out.
+#
+# Usage: tests/image-check.sh
+
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+source tests/stack.sh
+stack_use ubuntu-base-e2e
+export E2E_BASE_IMAGE="ubuntu-base-test:${E2E_OWNER}"
+COMPOSE=(docker compose -f tests/e2e/docker-compose.yml)
+
+# the lock of the stack is held from the build to the removal of the tags
+# the private tags go away on every way out of this script, a signal included: bash runs
+# the trap when the build or the contract in the foreground has ended, so nothing uses a
+# tag any more when it goes; the status of the failure or of the signal stays, and a lookup or
+# a removal that fails turns a green run red
+IMAGES=("${E2E_BASE_IMAGE}")
+finish() {
+    local status=$?
+    trap - EXIT INT TERM
+    if ! stack_image_rm "${IMAGES[@]}"; then
+        echo "the images of this check could not be removed" >&2
+        [[ ${status} -eq 0 ]] && status=1
+    fi
+    exit "${status}"
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+STATUS=0
+"${COMPOSE[@]}" build --quiet base || STATUS=1
+if [[ ${STATUS} -eq 0 ]]; then
+    bash tests/config-contract.sh "${E2E_BASE_IMAGE}"
+    STATUS=$?
+fi
+exit "${STATUS}"

@@ -4,8 +4,16 @@
 # Usage: bash tests/run-e2e.sh
 set -uo pipefail
 
-COMPOSE="tests/e2e/docker-compose.yml"
+COMPOSE_FILE="tests/e2e/docker-compose.yml"
 cd "$(dirname "$0")/.."
+
+source tests/stack.sh
+stack_use ubuntu-base-e2e
+COMPOSE=(docker compose -f "${COMPOSE_FILE}")
+# the image under test, built by this run from this checkout under its own
+# tag, and the child image that derives from exactly that build
+export E2E_BASE_IMAGE="ubuntu-base-test:${E2E_OWNER}"
+CHILD_IMAGE="mwaeckerlin/ubuntu-base-e2e-child:${E2E_OWNER}"
 
 PASS=0
 FAIL=0
@@ -14,14 +22,20 @@ declare -a FAILED_NAMES
 _pass() { PASS=$((PASS + 1)); echo "  PASS  $1"; }
 _fail() { FAIL=$((FAIL + 1)); FAILED_NAMES+=("$1"); echo "  FAIL  $1: $2"; }
 
+# the stack and the child image of this checkout; a stack of another owner stays
 cleanup() {
-    docker compose -f "$COMPOSE" down -v --remove-orphans --rmi all 2>/dev/null || true
+    stack_down && stack_image_rm "${CHILD_IMAGE}" "${E2E_BASE_IMAGE}"
 }
-trap cleanup EXIT
+stack_down || exit 1
+STACK_CLEANUP=cleanup
+trap stack_finish EXIT
+
+echo "==> Building the image under test..."
+"${COMPOSE[@]}" build --quiet base || exit 1
 
 echo "==> Building child image through the ONBUILD hooks..."
 # without the cache, so every ONBUILD step runs and its output can be read
-BUILD=$(docker compose -f "$COMPOSE" --progress=plain build --no-cache child 2>&1)
+BUILD=$("${COMPOSE[@]}" --progress=plain build --no-cache child 2>&1)
 RC=$?
 echo "${BUILD}"
 if [[ ${RC} -ne 0 ]]; then
@@ -41,19 +55,19 @@ else
     _fail "child_builds_without_warnings" "${WARNINGS}"
 fi
 
-if docker compose -f "$COMPOSE" run --rm child curl --version > /dev/null 2>&1; then
+if "${COMPOSE[@]}" run --rm child curl --version > /dev/null 2>&1; then
     _pass "packages_installed"
 else
     _fail "packages_installed" "curl from PACKAGES is not installed"
 fi
 
-if docker compose -f "$COMPOSE" run --rm child test -e /etc/e2e-config-marker > /dev/null 2>&1; then
+if "${COMPOSE[@]}" run --rm child test -e /etc/e2e-config-marker > /dev/null 2>&1; then
     _pass "configuration_commands_ran"
 else
     _fail "configuration_commands_ran" "CONFIGURATION_COMMANDS marker missing"
 fi
 
-WHO=$(docker compose -f "$COMPOSE" run --rm child whoami 2>&1)
+WHO=$("${COMPOSE[@]}" run --rm child whoami 2>&1)
 if [[ "${WHO}" == *"somebody"* ]]; then
     _pass "child_runs_unprivileged"
 else
