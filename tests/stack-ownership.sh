@@ -546,6 +546,111 @@ else
     _fail "mutant_of_the_signal_reset_was_built" "the reset of the wrapper has another form"
 fi
 
+# a second INT while the removal of the tag runs does not end the wrapper: the removal is finished, the lock stays
+# held until then and is free after, and the status is that of the first signal; a copy that resets only INT
+# before the cleanup is ended by the second signal
+_twiceint() {
+    : > "${FAKE_DOCKER_LOG}"
+    env FAKE_BUILD_SLEEP=2 FAKE_RM_SLEEP=4 timeout --preserve-status --signal=INT 3 timeout --foreground --preserve-status --signal=TERM 1 bash "${ROOT}/tests/image-check.sh" > "${WORK}/twiceint.out" 2>&1 &
+    local outer=$!
+    for _ in $(seq 1 100); do grep -q "^image rm " "${FAKE_DOCKER_LOG}" && break; sleep 0.1; done
+    sleep 1.5
+    if flock -n "${E2E_LOCK_DIR}/e2e-${STACK}.lock" true; then DURING=free; else DURING=held; fi
+    wait "${outer}"
+    STATUS=$?
+    echo "wrapper ended" >> "${FAKE_DOCKER_LOG}"
+    if flock -n "${E2E_LOCK_DIR}/e2e-${STACK}.lock" true; then AFTER=free; else AFTER=held; fi
+    if grep -q "^removal finished" "${FAKE_DOCKER_LOG}"; then FINISHED=yes; else FINISHED=no; fi
+    FIN_LINE=$(grep -n "^removal finished" "${FAKE_DOCKER_LOG}" | head -n 1 | cut -d: -f1)
+    END_LINE=$(grep -n "^wrapper ended" "${FAKE_DOCKER_LOG}" | head -n 1 | cut -d: -f1)
+}
+_twiceint
+if [[ "${DURING}" == held && "${AFTER}" == free && "${FINISHED}" == yes && ${STATUS} -eq 143 && -n "${FIN_LINE}" && -n "${END_LINE}" && ${FIN_LINE} -lt ${END_LINE} ]]; then _pass "second_int_during_the_removal_does_not_end_the_wrapper_and_the_lock_stays_held"; else _fail "second_int_during_the_removal_does_not_end_the_wrapper_and_the_lock_stays_held" "during ${DURING}, after ${AFTER}, removal finished ${FINISHED}, exit ${STATUS}: $(cat "${FAKE_DOCKER_LOG}")"; fi
+mkdir -p "${WORK}/twiceintwrapper"
+mkdir -p "${WORK}/twiceintwrapper/tests/e2e"
+cp "${ROOT}/tests/stack.sh" "${WORK}/twiceintwrapper/tests/stack.sh"
+cp "${ROOT}/tests/e2e/docker-compose.yml" "${WORK}/twiceintwrapper/tests/e2e/docker-compose.yml"
+OLDTRAP="trap '' INT TERM"
+NEWTRAP="trap - INT"$'\n'"    trap '' TERM"
+TWICE=$(<"${ROOT}/tests/image-check.sh")
+TWICE="${TWICE/"${OLDTRAP}"/"${NEWTRAP}"}"
+if [[ "${TWICE}" == *"${NEWTRAP}"* && "${TWICE}" != *"${OLDTRAP}"* ]]; then
+    printf '%s\n' "${TWICE}" > "${WORK}/twiceintwrapper/tests/image-check.sh"
+    _twiceint_mutant() { :; }
+    : > "${FAKE_DOCKER_LOG}"
+    env FAKE_BUILD_SLEEP=2 FAKE_RM_SLEEP=4 timeout --preserve-status --signal=INT 3 timeout --foreground --preserve-status --signal=TERM 1 bash "${WORK}/twiceintwrapper/tests/image-check.sh" > "${WORK}/twiceint-mutant.out" 2>&1
+    echo "wrapper ended" >> "${FAKE_DOCKER_LOG}"
+    # the orphaned removal ends later; the wrapper itself must have ended before it
+    sleep 3.5
+    FIN_LINE=$(grep -n "^removal finished" "${FAKE_DOCKER_LOG}" | head -n 1 | cut -d: -f1)
+    END_LINE=$(grep -n "^wrapper ended" "${FAKE_DOCKER_LOG}" | head -n 1 | cut -d: -f1)
+    if [[ -n "${END_LINE}" && ( -z "${FIN_LINE}" || ${END_LINE} -lt ${FIN_LINE} ) ]]; then _pass "mutant_that_resets_only_int_before_the_cleanup_is_ended_by_the_second_int"; else _fail "mutant_that_resets_only_int_before_the_cleanup_is_ended_by_the_second_int" "$(cat "${FAKE_DOCKER_LOG}")"; fi
+else
+    _fail "mutant_of_the_int_reset_was_built" "the reset of the wrapper has another form"
+fi
+
+# the normal cleanup of the runner, which the EXIT trap starts after a signal, holds the lock and ignores a second INT or
+# TERM: the first TERM ends the runner during its build, the second signal arrives while the removal of its image runs;
+# the removal is finished before the runner ends, the lock is held until then and free after, and the status is that
+# of the first signal; a copy with the old stack_finish is ended by the second signal
+_finish_signals() {
+    : > "${FAKE_DOCKER_LOG}"
+    # a plain `&` starts the job with SIGINT ignored, so the second INT would reach nothing: job control starts it as a terminal does
+    set -m
+    env FAKE_PS=empty FAKE_BUILD_SLEEP=2 FAKE_RM_SLEEP=4 timeout --preserve-status --signal="$1" 3 timeout --foreground --preserve-status --signal=TERM 1 bash "$2/tests/${RUNNER}" > "${WORK}/finish-$1.out" 2>&1 &
+    local outer=$!
+    set +m
+    for _ in $(seq 1 100); do grep -q "^image rm " "${FAKE_DOCKER_LOG}" && break; sleep 0.1; done
+    sleep 1.5
+    if flock -n "${E2E_LOCK_DIR}/e2e-ubuntu-base-e2e.lock" true; then DURING=free; else DURING=held; fi
+    wait "${outer}"
+    STATUS=$?
+    echo "runner ended" >> "${FAKE_DOCKER_LOG}"
+    if flock -n "${E2E_LOCK_DIR}/e2e-ubuntu-base-e2e.lock" true; then AFTER=free; else AFTER=held; fi
+    # the orphaned removal of a runner that was ended early finishes later
+    sleep "$3"
+    REMOVALS=$(grep -c "^image rm " "${FAKE_DOCKER_LOG}")
+    FINISHED=$(grep -c "^removal finished" "${FAKE_DOCKER_LOG}")
+    FIN_LINE=$(grep -n "^removal finished" "${FAKE_DOCKER_LOG}" | tail -n 1 | cut -d: -f1)
+    END_LINE=$(grep -n "^runner ended" "${FAKE_DOCKER_LOG}" | head -n 1 | cut -d: -f1)
+}
+# the copy of the checkout with the old stack_finish: the other entries are links, tests/ is a copy
+FINISHROOT="${WORK}/finishroot"
+mkdir -p "${FINISHROOT}"
+for entry in "${ROOT}"/* "${ROOT}"/.[!.]*; do
+    [[ -e "${entry}" ]] || continue
+    case "${entry##*/}" in tests | build | node_modules | .git) continue ;; esac
+    ln -s "${entry}" "${FINISHROOT}/${entry##*/}"
+done
+cp -r "${ROOT}/tests" "${FINISHROOT}/tests"
+OLDFINISH=$(<"${FINISHROOT}/tests/stack.sh")
+IGNORING="    trap '' INT TERM"$'\n'
+NOTIGNORING=""
+OLDFINISH="${OLDFINISH/"${IGNORING}"/"${NOTIGNORING}"}"
+FINISH_MUTANT=1
+if [[ "${OLDFINISH}" == *"trap '' INT TERM"* ]]; then
+    FINISH_MUTANT=0
+    _fail "mutant_of_stack_finish_was_built" "stack_finish has another form"
+else
+    printf '%s\n' "${OLDFINISH}" > "${FINISHROOT}/tests/stack.sh"
+fi
+for sig in INT TERM; do
+    _finish_signals "${sig}" "${ROOT}" 0
+    if [[ "${DURING}" == held && "${AFTER}" == free && ${STATUS} -eq 143 && ${REMOVALS} -ge 1 && ${FINISHED} -eq ${REMOVALS} && -n "${FIN_LINE}" && -n "${END_LINE}" && ${FIN_LINE} -lt ${END_LINE} ]]; then
+        _pass "second_${sig}_during_the_runner_cleanup_does_not_end_it_and_the_lock_stays_held"
+    else
+        _fail "second_${sig}_during_the_runner_cleanup_does_not_end_it_and_the_lock_stays_held" "during ${DURING}, after ${AFTER}, exit ${STATUS}, removals ${REMOVALS}, finished ${FINISHED}: $(cat "${FAKE_DOCKER_LOG}")"
+    fi
+    if [[ ${FINISH_MUTANT} -eq 1 ]]; then
+        _finish_signals "${sig}" "${FINISHROOT}" 3.5
+        if [[ -n "${END_LINE}" && ( -z "${FIN_LINE}" || ${END_LINE} -lt ${FIN_LINE} ) ]]; then
+            _pass "mutant_with_the_old_stack_finish_is_ended_by_a_second_${sig}"
+        else
+            _fail "mutant_with_the_old_stack_finish_is_ended_by_a_second_${sig}" "$(cat "${FAKE_DOCKER_LOG}")"
+        fi
+    fi
+done
+
 echo ""
 echo "==> Ownership contract results: ${PASS} passed, ${FAIL} failed"
 if [[ ${FAIL} -gt 0 ]]; then

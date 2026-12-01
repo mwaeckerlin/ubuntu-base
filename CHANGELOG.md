@@ -1,3 +1,6 @@
+- 2026-12-01 **1.0.11**
+    - E2E cleanup now finishes despite further INT or TERM signals, retaining the original result and checkout lock until removal ends. Controlled runner and image-check cases cover both signals and reject cleanup that ends early.
+
 - 2026-12-01 **1.0.10**
     - Image-check cleanup now finishes despite a second interruption, retaining its original status and checkout lock until removal completes.
     - A failed child-user check now fails even when it prints the expected user name. The test register describes the measured configuration marker, exact private image references, retained lock during cleanup and INT interruption checks.
