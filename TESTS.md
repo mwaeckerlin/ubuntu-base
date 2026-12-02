@@ -21,6 +21,7 @@ The suite builds a child image through the real ONBUILD chain and runs it.
 
 ## Workflow contract
 
+- **F6** `tests/pipeline-contract.sh` › test_reads_built_image — no npm script named `test` or `test:*`, no pre or post script and no script they call with `npm run` builds an image, so the test step of the pipeline tests the image of its build step (regression: `npm run build` inside `test:contract` built the image a second time and resolved its parent images again).
 - **F6** `tests/workflow-contract.sh` of `mwaeckerlin/scratch` — the reusable workflow selects exactly the images a repository publishes; this repository calls it from `.github/workflows/docker.yml`.
 - **F6** `tests/workflow-contract.sh` › shared_build, all_architectures — the workflow calls the shared workflow of `mwaeckerlin/scratch` and narrows none of its architectures amd64 and arm64.
 - **F7** `tests/workflow-contract.sh` › push_branches, hourly_run_may_start_branches, hourly_run_starts_jammy_and_noble, master_tags_unchanged, create_branches_leaves_jammy_and_noble — a push to master, jammy or noble starts the workflow, its hourly run on master starts it on jammy and noble and on no other branch, no rule of `branch-tags` changes the tags of master, and `create-branches.sh` resets neither jammy nor noble.
