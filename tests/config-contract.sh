@@ -49,6 +49,13 @@ else
         _fail "${IMAGE}_no_dbus" "dbus still present"
     fi
 
+    # negative: pebble of the parent image belongs to no package and carries a Go runtime no upgrade replaces
+    if docker run --rm --pull=never --entrypoint /bin/sh "${IMAGE}" -c 'test ! -e /usr/bin/pebble && test ! -e /var/lib/pebble' > /dev/null 2>&1; then
+        _pass "${IMAGE}_no_pebble"
+    else
+        _fail "${IMAGE}_no_pebble" "/usr/bin/pebble or /var/lib/pebble still present"
+    fi
+
     UID_OUT=$(docker run --rm --pull=never --entrypoint /usr/bin/id "${IMAGE}" -u somebody 2>&1)
     UID_RC=$?
     if [[ ${UID_RC} -eq 0 && "${UID_OUT}" == "1000" ]]; then

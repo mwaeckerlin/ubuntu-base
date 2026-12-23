@@ -1,3 +1,6 @@
+- 2026-12-23 **1.0.13**
+    - The image no longer contains `/usr/bin/pebble` and `/var/lib/pebble` of `ubuntu:latest`. Pebble belongs to no package, so no upgrade replaced its Go 1.27.3 runtime with its five HIGH findings, and no derived image starts it (mwaeckerlin/ubuntu-base#1).
+
 - 2026-12-01 **1.0.12**
     - `npm test` no longer builds the product image before its checks, which build their own private test image; the extra build resolved the parent images again and could build the whole image a second time in the pipeline
 

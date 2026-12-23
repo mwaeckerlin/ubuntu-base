@@ -52,6 +52,10 @@ RUN update-locale LANG=${lang}
 ENV LANG="${lang}"
 RUN $PKG_REMOVE $_TMP_PACKAGES $_REMOVE_PACKAGES
 RUN bash -c "$PKG_CLEANUP"
+# pebble, the service manager of the parent image, belongs to no package, so no
+# upgrade replaces its Go runtime; no derived image starts it; -f keeps the
+# build green once the parent image drops it
+RUN rm -rf /usr/bin/pebble /var/lib/pebble
 RUN userdel -r ubuntu 2>/dev/null; groupdel ubuntu 2>/dev/null; true
 RUN groupadd ${RUN_GROUP}
 RUN useradd -m -d ${RUN_HOME} -s /bin/bash -g ${RUN_GROUP} ${RUN_USER}

@@ -17,6 +17,7 @@ The suite builds a child image through the real ONBUILD chain and runs it.
 - **F1** `tests/config-contract.sh` › apt_works, full_repo_set — apt is functional after minimization and multiverse is enabled.
 - **F3** `tests/config-contract.sh` › runtime_user — user `somebody` exists with uid 1000.
 - **F4** `tests/config-contract.sh` › no_systemd, no_dbus — the removed infrastructure is really gone (negative checks).
+- **F4** `tests/config-contract.sh` › no_pebble: `/usr/bin/pebble` and `/var/lib/pebble` of the parent image are gone; pebble belongs to no package, so no upgrade would replace its Go runtime (negative check, mwaeckerlin/ubuntu-base#1).
 - **F5** `tests/config-contract.sh` › locale_generated, no_recommends, prompt_env — locale archive exists, apt installs without recommends, the prompt is preconfigured.
 
 ## Workflow contract
